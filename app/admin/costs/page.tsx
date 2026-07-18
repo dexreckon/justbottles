@@ -44,10 +44,15 @@ type Pool = {
 type HandleCapPurchaseRow = {
   id: string;
   date: string;
+  supplierId: string;
   supplierName: string;
   quantity: number;
   unitCost: number;
+  shippingCost: number;
   totalCost: number;
+  amountPaid: number;
+  balanceDue: number;
+  paymentStatus: "PAID" | "PARTIAL" | "UNPAID";
 };
 
 type HandleCapData = {
@@ -56,6 +61,23 @@ type HandleCapData = {
   lastUnitCost: number;
   addOnPrice: number;
 };
+
+type CombinedRow = {
+  kind: "material" | "handleCap";
+  id: string;
+  date: string;
+  supplierName: string;
+  materialLabel: string;
+  quantity: number;
+  unitCost: number;
+  shippingCost: number;
+  totalCost: number;
+  amountPaid: number;
+  balanceDue: number;
+  paymentStatus: "PAID" | "PARTIAL" | "UNPAID";
+};
+
+const HANDLE_CAP_VALUE = "HANDLE_CAP";
 
 const STATUS_COLORS: Record<string, string> = {
   PAID: "bg-green-100 text-green-700",
@@ -77,7 +99,7 @@ export default function CostsPage() {
   const [supplierBusy, setSupplierBusy] = useState(false);
 
   const [pSupplierId, setPSupplierId] = useState("");
-  const [pSizeType, setPSizeType] = useState("");
+  const [pMaterial, setPMaterial] = useState("");
   const [pQuantity, setPQuantity] = useState("");
   const [pUnitCost, setPUnitCost] = useState("");
   const [pShipping, setPShipping] = useState("0");
@@ -87,7 +109,7 @@ export default function CostsPage() {
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [purchaseError, setPurchaseError] = useState("");
 
-  const [payModal, setPayModal] = useState<Purchase | null>(null);
+  const [payModal, setPayModal] = useState<CombinedRow | null>(null);
   const [payAmount, setPayAmount] = useState("");
   const [payNotes, setPayNotes] = useState("");
   const [payBusy, setPayBusy] = useState(false);
@@ -97,11 +119,6 @@ export default function CostsPage() {
   const [allocateBusy, setAllocateBusy] = useState(false);
   const [allocateError, setAllocateError] = useState("");
 
-  const [hcSupplierId, setHcSupplierId] = useState("");
-  const [hcQuantity, setHcQuantity] = useState("");
-  const [hcUnitCost, setHcUnitCost] = useState("");
-  const [hcBusy, setHcBusy] = useState(false);
-  const [hcError, setHcError] = useState("");
   const [addOnPriceInput, setAddOnPriceInput] = useState("");
   const [addOnSaving, setAddOnSaving] = useState(false);
 
@@ -133,6 +150,37 @@ export default function CostsPage() {
     new Map(products.map((p) => [`${p.size}__${p.type}`, { size: p.size, type: p.type }])).values()
   );
 
+  const combinedRows: CombinedRow[] = [
+    ...purchases.map((p) => ({
+      kind: "material" as const,
+      id: p.id,
+      date: p.date,
+      supplierName: p.supplierName,
+      materialLabel: p.materialLabel,
+      quantity: p.quantity,
+      unitCost: p.unitCost,
+      shippingCost: p.shippingCost,
+      totalCost: p.totalCost,
+      amountPaid: p.amountPaid,
+      balanceDue: p.balanceDue,
+      paymentStatus: p.paymentStatus,
+    })),
+    ...(handleCap?.purchases ?? []).map((p) => ({
+      kind: "handleCap" as const,
+      id: p.id,
+      date: p.date,
+      supplierName: p.supplierName,
+      materialLabel: "Handle Cap",
+      quantity: p.quantity,
+      unitCost: p.unitCost,
+      shippingCost: p.shippingCost,
+      totalCost: p.totalCost,
+      amountPaid: p.amountPaid,
+      balanceDue: p.balanceDue,
+      paymentStatus: p.paymentStatus,
+    })),
+  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
   const totalCost =
     (Number(pQuantity) || 0) * (Number(pUnitCost) || 0) + (Number(pShipping) || 0);
   const balanceDue = Math.max(
@@ -159,20 +207,21 @@ export default function CostsPage() {
   async function addPurchase(e: React.FormEvent) {
     e.preventDefault();
     setPurchaseError("");
-    if (!pSupplierId || !pSizeType || !pQuantity || !pUnitCost) {
+    if (!pSupplierId || !pMaterial || !pQuantity || !pUnitCost) {
       setPurchaseError("Fill in supplier, material, quantity and unit cost");
       return;
     }
-    const [size, type] = pSizeType.split("__");
     setPurchaseBusy(true);
     try {
-      const res = await fetch("/api/admin/costs/purchases", {
+      const isHandleCap = pMaterial === HANDLE_CAP_VALUE;
+      const endpoint = isHandleCap ? "/api/admin/handle-cap/purchases" : "/api/admin/costs/purchases";
+      const [size, type] = isHandleCap ? [null, null] : pMaterial.split("__");
+      const res = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           supplierId: pSupplierId,
-          size,
-          type,
+          ...(isHandleCap ? {} : { size, type }),
           quantity: Number(pQuantity),
           unitCost: Number(pUnitCost),
           shippingCost: Number(pShipping) || 0,
@@ -200,7 +249,9 @@ export default function CostsPage() {
     const amount = Number(payAmount);
     if (!Number.isFinite(amount) || amount <= 0) return;
     setPayBusy(true);
-    await fetch("/api/admin/costs/payments", {
+    const endpoint =
+      payModal.kind === "handleCap" ? "/api/admin/handle-cap/payments" : "/api/admin/costs/payments";
+    await fetch(endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ purchaseId: payModal.id, amount, notes: payNotes }),
@@ -251,35 +302,6 @@ export default function CostsPage() {
       setAllocateError(e instanceof Error ? e.message : "Failed to allocate");
     } finally {
       setAllocateBusy(false);
-    }
-  }
-
-  async function addHandleCapPurchase(e: React.FormEvent) {
-    e.preventDefault();
-    setHcError("");
-    if (!hcSupplierId || !hcQuantity || !hcUnitCost) {
-      setHcError("Fill in supplier, quantity and unit cost");
-      return;
-    }
-    setHcBusy(true);
-    try {
-      const res = await fetch("/api/admin/handle-cap/purchases", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          supplierId: hcSupplierId,
-          quantity: Number(hcQuantity),
-          unitCost: Number(hcUnitCost),
-        }),
-      });
-      if (!res.ok) throw new Error();
-      setHcQuantity("");
-      setHcUnitCost("");
-      await load();
-    } catch {
-      setHcError("Failed to save handle cap purchase");
-    } finally {
-      setHcBusy(false);
     }
   }
 
@@ -362,11 +384,11 @@ export default function CostsPage() {
       </div>
 
       <div>
-        <h2 className="text-xl font-bold text-slate-800 mb-3">Raw Material Purchases</h2>
+        <h2 className="text-xl font-bold text-slate-800 mb-3">Purchases</h2>
         <p className="text-xs text-slate-400 -mt-1 mb-3">
-          Purchases go into a shared pool per size + type (e.g. &quot;1.5L Mix&quot;). If more than
-          one style shares that pool, allocate it to specific styles below. Sizes with only one
-          style (like 6L) are allocated automatically.
+          Bottle raw material goes into a shared pool per size + type (e.g. &quot;1.5L Mix&quot;) —
+          allocate it to specific styles below if more than one shares that pool. Handle Cap is its
+          own material, not tied to any size or style.
         </p>
         <form onSubmit={addPurchase} className="bg-white rounded-2xl shadow p-6 flex flex-col gap-4 mb-4">
           <div className="flex flex-wrap gap-4">
@@ -386,18 +408,19 @@ export default function CostsPage() {
               </select>
             </div>
             <div className="flex flex-col gap-1">
-              <label className="text-sm text-slate-500">Material For</label>
+              <label className="text-sm text-slate-500">Material</label>
               <select
-                value={pSizeType}
-                onChange={(e) => setPSizeType(e.target.value)}
+                value={pMaterial}
+                onChange={(e) => setPMaterial(e.target.value)}
                 className="border border-slate-300 rounded-lg px-3 py-2 min-w-[180px]"
               >
-                <option value="">Select size + type</option>
+                <option value="">Select material</option>
                 {sizeTypeOptions.map((st) => (
                   <option key={`${st.size}__${st.type}`} value={`${st.size}__${st.type}`}>
                     {st.size} {st.type}
                   </option>
                 ))}
+                <option value={HANDLE_CAP_VALUE}>Handle Cap</option>
               </select>
             </div>
             <div className="flex flex-col gap-1">
@@ -494,7 +517,7 @@ export default function CostsPage() {
               <tr>
                 <th className="px-5 py-3">Date</th>
                 <th className="px-5 py-3">Supplier</th>
-                <th className="px-5 py-3">Material For</th>
+                <th className="px-5 py-3">Material</th>
                 <th className="px-5 py-3">Qty</th>
                 <th className="px-5 py-3">Unit Cost</th>
                 <th className="px-5 py-3">Shipping</th>
@@ -506,8 +529,15 @@ export default function CostsPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {purchases.map((p) => (
-                <tr key={p.id}>
+              {combinedRows.length === 0 && (
+                <tr>
+                  <td colSpan={11} className="px-5 py-6 text-center text-slate-400">
+                    No purchases yet
+                  </td>
+                </tr>
+              )}
+              {combinedRows.map((p) => (
+                <tr key={`${p.kind}-${p.id}`}>
                   <td className="px-5 py-3">{new Date(p.date).toLocaleDateString()}</td>
                   <td className="px-5 py-3">{p.supplierName}</td>
                   <td className="px-5 py-3">{p.materialLabel}</td>
@@ -593,7 +623,7 @@ export default function CostsPage() {
 
       <div>
         <h2 className="text-xl font-bold text-slate-800 mb-3">Handle Cap</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
           <div className="bg-white rounded-2xl shadow p-6">
             <p className="text-sm text-slate-500 mb-1">Stock</p>
             <p className="text-2xl font-bold text-slate-800">{handleCap?.stock ?? 0}</p>
@@ -603,7 +633,7 @@ export default function CostsPage() {
             <p className="text-2xl font-bold text-slate-800">{fmtRs(handleCap?.lastUnitCost ?? 0)}</p>
           </div>
           <div className="bg-white rounded-2xl shadow p-6 flex flex-col gap-2">
-            <p className="text-sm text-slate-500">Add-on Price (Rs)</p>
+            <p className="text-sm text-slate-500">Handle Cap Rate (Rs, charged per bottle at sale)</p>
             <div className="flex items-center gap-2">
               <input
                 type="number"
@@ -621,85 +651,10 @@ export default function CostsPage() {
             </div>
           </div>
         </div>
-
-        <form
-          onSubmit={addHandleCapPurchase}
-          className="bg-white rounded-2xl shadow p-6 flex flex-wrap gap-4 items-end mb-4"
-        >
-          <div className="flex flex-col gap-1">
-            <label className="text-sm text-slate-500">Supplier</label>
-            <select
-              value={hcSupplierId}
-              onChange={(e) => setHcSupplierId(e.target.value)}
-              className="border border-slate-300 rounded-lg px-3 py-2 min-w-[160px]"
-            >
-              <option value="">Select supplier</option>
-              {suppliers.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-sm text-slate-500">Quantity</label>
-            <input
-              type="number"
-              value={hcQuantity}
-              onChange={(e) => setHcQuantity(e.target.value)}
-              className="border border-slate-300 rounded-lg px-3 py-2 w-28"
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label className="text-sm text-slate-500">Unit Cost (Rs)</label>
-            <input
-              type="number"
-              value={hcUnitCost}
-              onChange={(e) => setHcUnitCost(e.target.value)}
-              className="border border-slate-300 rounded-lg px-3 py-2 w-28"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={hcBusy}
-            className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-lg transition"
-          >
-            Add Purchase
-          </button>
-          {hcError && <p className="text-red-600 text-sm">{hcError}</p>}
-        </form>
-
-        <div className="bg-white rounded-2xl shadow overflow-x-auto">
-          <table className="w-full text-left min-w-[480px]">
-            <thead className="bg-slate-50 text-slate-500 text-sm">
-              <tr>
-                <th className="px-5 py-3">Date</th>
-                <th className="px-5 py-3">Supplier</th>
-                <th className="px-5 py-3">Qty</th>
-                <th className="px-5 py-3">Unit Cost</th>
-                <th className="px-5 py-3">Total Cost</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {(handleCap?.purchases.length ?? 0) === 0 && (
-                <tr>
-                  <td colSpan={5} className="px-5 py-6 text-center text-slate-400">
-                    No handle cap purchases yet
-                  </td>
-                </tr>
-              )}
-              {handleCap?.purchases.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-5 py-3">{new Date(p.date).toLocaleDateString()}</td>
-                  <td className="px-5 py-3">{p.supplierName}</td>
-                  <td className="px-5 py-3">{p.quantity}</td>
-                  <td className="px-5 py-3">{fmtRs(p.unitCost)}</td>
-                  <td className="px-5 py-3 font-semibold">{fmtRs(p.totalCost)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <p className="text-xs text-slate-400 mt-2">
+          Log a Handle Cap purchase using the Purchases form above by selecting &quot;Handle
+          Cap&quot; as the material.
+        </p>
       </div>
 
       <div>

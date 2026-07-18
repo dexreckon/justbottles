@@ -11,24 +11,25 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
-    "next": "latest",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0",
-    "next-auth": "^5.0.0-beta.31",
     "@auth/prisma-adapter": "^2.11.2",
     "@prisma/client": "^6.10.1",
     "bcryptjs": "^3.0.3",
-    "recharts": "^2.15.0"
+    "next": "latest",
+    "next-auth": "^5.0.0-beta.31",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.15.0",
+    "resend": "^6.17.2"
   },
   "devDependencies": {
-    "prisma": "^6.10.1",
-    "tsx": "^4.19.2",
-    "typescript": "^5",
+    "@tailwindcss/postcss": "^4",
+    "@types/bcryptjs": "^2.4.6",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/bcryptjs": "^2.4.6",
+    "prisma": "^6.10.1",
     "tailwindcss": "^4",
-    "@tailwindcss/postcss": "^4"
+    "tsx": "^4.19.2",
+    "typescript": "^5"
   }
 }

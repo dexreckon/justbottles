@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { productLabel } from "@/lib/product-label";
+import { sendSaleNotificationEmail } from "@/lib/email";
 
 type CartItemInput = {
   productId: string;
@@ -82,7 +84,7 @@ export async function POST(req: Request) {
             }),
           },
         },
-        include: { items: true },
+        include: { items: { include: { product: true } }, worker: { select: { name: true } } },
       });
 
       await tx.customerBalance.upsert({
@@ -101,6 +103,22 @@ export async function POST(req: Request) {
       });
 
       return createdBill;
+    });
+
+    await sendSaleNotificationEmail({
+      billId: bill.id,
+      customerName: bill.customerName,
+      workerName: bill.worker.name,
+      paymentMethod: bill.paymentMethod,
+      totalAmount: bill.totalAmount,
+      amountPaid: bill.amountPaid,
+      balanceDue: bill.balanceDue,
+      items: bill.items.map((i) => ({
+        label: productLabel(i.product),
+        quantity: i.quantity,
+        pricePerUnit: i.pricePerUnit + i.handleCapPrice,
+        subtotal: i.subtotal,
+      })),
     });
 
     return NextResponse.json(bill, { status: 201 });

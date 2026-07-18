@@ -151,13 +151,17 @@ export async function GET() {
 
   const handleCapSection = toCsvSection(
     "HANDLE CAPS",
-    ["Date", "Supplier", "Qty", "Unit Cost", "Total Cost"],
+    ["Date", "Supplier", "Qty", "Unit Cost", "Shipping", "Total Cost", "Paid", "Balance", "Status"],
     handleCapPurchases.map((h) => [
       h.purchaseDate.toISOString(),
       h.supplier.name,
       h.quantity,
       h.unitCost,
+      h.shippingCost,
       h.totalCost,
+      h.amountPaid,
+      h.balanceDue,
+      h.paymentStatus,
     ])
   );
 

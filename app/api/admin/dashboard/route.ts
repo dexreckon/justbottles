@@ -23,6 +23,7 @@ export async function GET() {
     monthlyBottlesSoldAgg,
     customerBalanceAgg,
     supplierBalanceAgg,
+    handleCapBalanceAgg,
     debts,
     cashAlertBills,
     monthlyWasteLogs,
@@ -69,6 +70,7 @@ export async function GET() {
     }),
     prisma.customerBalance.aggregate({ _sum: { balanceDue: true } }),
     prisma.rawMaterialPurchase.aggregate({ _sum: { balanceDue: true } }),
+    prisma.handleCapPurchase.aggregate({ _sum: { balanceDue: true } }),
     prisma.debt.findMany({ include: { repayments: true } }),
     prisma.bill.findMany({
       where: { workerCashAlert: true, workerCashAlertCleared: false },
@@ -124,7 +126,8 @@ export async function GET() {
     },
     balances: {
       outstandingCustomer: customerBalanceAgg._sum.balanceDue || 0,
-      outstandingSupplier: supplierBalanceAgg._sum.balanceDue || 0,
+      outstandingSupplier:
+        (supplierBalanceAgg._sum.balanceDue || 0) + (handleCapBalanceAgg._sum.balanceDue || 0),
       activeDebtsRemaining,
     },
     cashAlerts: cashAlertBills.map((b) => ({

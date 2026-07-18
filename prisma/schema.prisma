@@ -118,14 +118,29 @@ model RawMaterialAllocation {
 }
 
 model HandleCapPurchase {
-  id           String   @id @default(cuid())
-  supplierId   String
-  supplier     Supplier @relation(fields: [supplierId], references: [id])
-  quantity     Float
-  unitCost     Float
-  totalCost    Float
-  purchaseDate DateTime @default(now())
-  createdAt    DateTime @default(now())
+  id            String        @id @default(cuid())
+  supplierId    String
+  supplier      Supplier      @relation(fields: [supplierId], references: [id])
+  quantity      Float
+  unitCost      Float
+  shippingCost  Float         @default(0)
+  totalCost     Float
+  purchaseDate  DateTime      @default(now())
+  paymentStatus PaymentStatus @default(UNPAID)
+  amountPaid    Float         @default(0)
+  balanceDue    Float         @default(0)
+  createdAt     DateTime      @default(now())
+
+  payments HandleCapPayment[]
+}
+
+model HandleCapPayment {
+  id         String            @id @default(cuid())
+  purchaseId String
+  purchase   HandleCapPurchase @relation(fields: [purchaseId], references: [id])
+  amount     Float
+  paidAt     DateTime          @default(now())
+  notes      String?
 }
 
 model HandleCapSettings {

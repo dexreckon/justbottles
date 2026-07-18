@@ -7,20 +7,26 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const suppliers = await prisma.supplier.findMany({
-    include: { purchases: { select: { balanceDue: true, totalCost: true, amountPaid: true } } },
+    include: {
+      purchases: { select: { balanceDue: true, totalCost: true, amountPaid: true } },
+      handleCapPurchases: { select: { balanceDue: true, totalCost: true, amountPaid: true } },
+    },
     orderBy: { name: "asc" },
   });
 
   return NextResponse.json(
-    suppliers.map((s) => ({
-      id: s.id,
-      name: s.name,
-      phone: s.phone,
-      notes: s.notes,
-      totalOwed: s.purchases.reduce((sum, p) => sum + p.balanceDue, 0),
-      totalPurchased: s.purchases.reduce((sum, p) => sum + p.totalCost, 0),
-      totalPaid: s.purchases.reduce((sum, p) => sum + p.amountPaid, 0),
-    }))
+    suppliers.map((s) => {
+      const all = [...s.purchases, ...s.handleCapPurchases];
+      return {
+        id: s.id,
+        name: s.name,
+        phone: s.phone,
+        notes: s.notes,
+        totalOwed: all.reduce((sum, p) => sum + p.balanceDue, 0),
+        totalPurchased: all.reduce((sum, p) => sum + p.totalCost, 0),
+        totalPaid: all.reduce((sum, p) => sum + p.amountPaid, 0),
+      };
+    })
   );
 }
 
