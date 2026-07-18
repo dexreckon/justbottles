@@ -11,9 +11,11 @@ type Flow = "production" | "waste" | "sale" | null;
 export default function WorkerApp({
   workerName,
   products,
+  handleCapAddOnPrice,
 }: {
   workerName: string;
   products: Product[];
+  handleCapAddOnPrice: number;
 }) {
   const [flow, setFlow] = useState<Flow>(null);
 
@@ -24,7 +26,13 @@ export default function WorkerApp({
     return <WasteFlow products={products} onExit={() => setFlow(null)} />;
   }
   if (flow === "sale") {
-    return <SaleFlow products={products} onExit={() => setFlow(null)} />;
+    return (
+      <SaleFlow
+        products={products}
+        handleCapAddOnPrice={handleCapAddOnPrice}
+        onExit={() => setFlow(null)}
+      />
+    );
   }
 
   return (

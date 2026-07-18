@@ -12,7 +12,6 @@ type DashboardData = {
     revenue: number;
     expenses: number;
     rawMaterialCosts: number;
-    debtRepayments: number;
     bottlesSold: number;
     netProfit: number;
   };
@@ -149,7 +148,7 @@ export default function DashboardPage() {
           accent={data.monthly.netProfit >= 0 ? "text-green-700" : "text-red-700"}
           sub={
             <p className="text-xs text-slate-400 mt-1">
-              Revenue − Raw Material Costs − All Expenses − Debt Repayments
+              Revenue − Raw Material Costs − All Expenses
             </p>
           }
         />

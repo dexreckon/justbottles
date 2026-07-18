@@ -18,7 +18,9 @@ type Purchase = {
   date: string;
   supplierId: string;
   supplierName: string;
-  productLabel: string;
+  materialLabel: string;
+  size: string;
+  type: string;
   quantity: number;
   unitCost: number;
   shippingCost: number;
@@ -30,6 +32,31 @@ type Purchase = {
 
 type ProductOption = { id: string; size: string; style: string | null; type: string };
 
+type Pool = {
+  size: string;
+  type: string;
+  purchased: number;
+  allocated: number;
+  remaining: number;
+  styles: { id: string; label: string }[];
+};
+
+type HandleCapPurchaseRow = {
+  id: string;
+  date: string;
+  supplierName: string;
+  quantity: number;
+  unitCost: number;
+  totalCost: number;
+};
+
+type HandleCapData = {
+  purchases: HandleCapPurchaseRow[];
+  stock: number;
+  lastUnitCost: number;
+  addOnPrice: number;
+};
+
 const STATUS_COLORS: Record<string, string> = {
   PAID: "bg-green-100 text-green-700",
   PARTIAL: "bg-amber-100 text-amber-700",
@@ -40,6 +67,8 @@ export default function CostsPage() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
+  const [pools, setPools] = useState<Pool[]>([]);
+  const [handleCap, setHandleCap] = useState<HandleCapData | null>(null);
   const [loading, setLoading] = useState(true);
 
   const [supplierName, setSupplierName] = useState("");
@@ -48,7 +77,7 @@ export default function CostsPage() {
   const [supplierBusy, setSupplierBusy] = useState(false);
 
   const [pSupplierId, setPSupplierId] = useState("");
-  const [pProductId, setPProductId] = useState("");
+  const [pSizeType, setPSizeType] = useState("");
   const [pQuantity, setPQuantity] = useState("");
   const [pUnitCost, setPUnitCost] = useState("");
   const [pShipping, setPShipping] = useState("0");
@@ -63,21 +92,46 @@ export default function CostsPage() {
   const [payNotes, setPayNotes] = useState("");
   const [payBusy, setPayBusy] = useState(false);
 
+  const [allocateModal, setAllocateModal] = useState<Pool | null>(null);
+  const [allocateValues, setAllocateValues] = useState<Record<string, string>>({});
+  const [allocateBusy, setAllocateBusy] = useState(false);
+  const [allocateError, setAllocateError] = useState("");
+
+  const [hcSupplierId, setHcSupplierId] = useState("");
+  const [hcQuantity, setHcQuantity] = useState("");
+  const [hcUnitCost, setHcUnitCost] = useState("");
+  const [hcBusy, setHcBusy] = useState(false);
+  const [hcError, setHcError] = useState("");
+  const [addOnPriceInput, setAddOnPriceInput] = useState("");
+  const [addOnSaving, setAddOnSaving] = useState(false);
+
   const load = useCallback(async () => {
-    const [sRes, pRes, prodRes] = await Promise.all([
+    const [sRes, pRes, prodRes, poolRes, hcRes] = await Promise.all([
       fetch("/api/admin/suppliers"),
       fetch("/api/admin/costs/purchases"),
       fetch("/api/admin/products"),
+      fetch("/api/admin/costs/pool"),
+      fetch("/api/admin/handle-cap/purchases"),
     ]);
     if (sRes.ok) setSuppliers(await sRes.json());
     if (pRes.ok) setPurchases(await pRes.json());
     if (prodRes.ok) setProducts(await prodRes.json());
+    if (poolRes.ok) setPools(await poolRes.json());
+    if (hcRes.ok) {
+      const data = await hcRes.json();
+      setHandleCap(data);
+      setAddOnPriceInput(String(data.addOnPrice));
+    }
     setLoading(false);
   }, []);
 
   useEffect(() => {
     load();
   }, [load]);
+
+  const sizeTypeOptions = Array.from(
+    new Map(products.map((p) => [`${p.size}__${p.type}`, { size: p.size, type: p.type }])).values()
+  );
 
   const totalCost =
     (Number(pQuantity) || 0) * (Number(pUnitCost) || 0) + (Number(pShipping) || 0);
@@ -105,10 +159,11 @@ export default function CostsPage() {
   async function addPurchase(e: React.FormEvent) {
     e.preventDefault();
     setPurchaseError("");
-    if (!pSupplierId || !pProductId || !pQuantity || !pUnitCost) {
-      setPurchaseError("Fill in supplier, product, quantity and unit cost");
+    if (!pSupplierId || !pSizeType || !pQuantity || !pUnitCost) {
+      setPurchaseError("Fill in supplier, material, quantity and unit cost");
       return;
     }
+    const [size, type] = pSizeType.split("__");
     setPurchaseBusy(true);
     try {
       const res = await fetch("/api/admin/costs/purchases", {
@@ -116,7 +171,8 @@ export default function CostsPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           supplierId: pSupplierId,
-          productId: pProductId,
+          size,
+          type,
           quantity: Number(pQuantity),
           unitCost: Number(pUnitCost),
           shippingCost: Number(pShipping) || 0,
@@ -153,6 +209,90 @@ export default function CostsPage() {
     setPayAmount("");
     setPayNotes("");
     setPayBusy(false);
+    await load();
+  }
+
+  function openAllocate(pool: Pool) {
+    setAllocateModal(pool);
+    setAllocateValues({});
+    setAllocateError("");
+  }
+
+  async function submitAllocate() {
+    if (!allocateModal) return;
+    setAllocateError("");
+    const allocations = Object.entries(allocateValues)
+      .map(([productId, v]) => ({ productId, quantity: Number(v) }))
+      .filter((a) => Number.isFinite(a.quantity) && a.quantity > 0);
+    if (allocations.length === 0) {
+      setAllocateError("Enter at least one quantity to allocate");
+      return;
+    }
+    const total = allocations.reduce((sum, a) => sum + a.quantity, 0);
+    if (total > allocateModal.remaining) {
+      setAllocateError(`Only ${allocateModal.remaining} units remaining in this pool`);
+      return;
+    }
+    setAllocateBusy(true);
+    try {
+      const res = await fetch("/api/admin/costs/allocate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ size: allocateModal.size, type: allocateModal.type, allocations }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Failed to allocate");
+      }
+      setAllocateModal(null);
+      setAllocateValues({});
+      await load();
+    } catch (e) {
+      setAllocateError(e instanceof Error ? e.message : "Failed to allocate");
+    } finally {
+      setAllocateBusy(false);
+    }
+  }
+
+  async function addHandleCapPurchase(e: React.FormEvent) {
+    e.preventDefault();
+    setHcError("");
+    if (!hcSupplierId || !hcQuantity || !hcUnitCost) {
+      setHcError("Fill in supplier, quantity and unit cost");
+      return;
+    }
+    setHcBusy(true);
+    try {
+      const res = await fetch("/api/admin/handle-cap/purchases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          supplierId: hcSupplierId,
+          quantity: Number(hcQuantity),
+          unitCost: Number(hcUnitCost),
+        }),
+      });
+      if (!res.ok) throw new Error();
+      setHcQuantity("");
+      setHcUnitCost("");
+      await load();
+    } catch {
+      setHcError("Failed to save handle cap purchase");
+    } finally {
+      setHcBusy(false);
+    }
+  }
+
+  async function saveAddOnPrice() {
+    const value = Number(addOnPriceInput);
+    if (!Number.isFinite(value) || value < 0) return;
+    setAddOnSaving(true);
+    await fetch("/api/admin/handle-cap/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ addOnPrice: value }),
+    });
+    setAddOnSaving(false);
     await load();
   }
 
@@ -223,6 +363,11 @@ export default function CostsPage() {
 
       <div>
         <h2 className="text-xl font-bold text-slate-800 mb-3">Raw Material Purchases</h2>
+        <p className="text-xs text-slate-400 -mt-1 mb-3">
+          Purchases go into a shared pool per size + type (e.g. &quot;1.5L Mix&quot;). If more than
+          one style shares that pool, allocate it to specific styles below. Sizes with only one
+          style (like 6L) are allocated automatically.
+        </p>
         <form onSubmit={addPurchase} className="bg-white rounded-2xl shadow p-6 flex flex-col gap-4 mb-4">
           <div className="flex flex-wrap gap-4">
             <div className="flex flex-col gap-1">
@@ -243,14 +388,14 @@ export default function CostsPage() {
             <div className="flex flex-col gap-1">
               <label className="text-sm text-slate-500">Material For</label>
               <select
-                value={pProductId}
-                onChange={(e) => setPProductId(e.target.value)}
+                value={pSizeType}
+                onChange={(e) => setPSizeType(e.target.value)}
                 className="border border-slate-300 rounded-lg px-3 py-2 min-w-[180px]"
               >
-                <option value="">Select product</option>
-                {products.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.style ? `${p.size} ${p.style} ${p.type}` : `${p.size} ${p.type}`}
+                <option value="">Select size + type</option>
+                {sizeTypeOptions.map((st) => (
+                  <option key={`${st.size}__${st.type}`} value={`${st.size}__${st.type}`}>
+                    {st.size} {st.type}
                   </option>
                 ))}
               </select>
@@ -365,7 +510,7 @@ export default function CostsPage() {
                 <tr key={p.id}>
                   <td className="px-5 py-3">{new Date(p.date).toLocaleDateString()}</td>
                   <td className="px-5 py-3">{p.supplierName}</td>
-                  <td className="px-5 py-3">{p.productLabel}</td>
+                  <td className="px-5 py-3">{p.materialLabel}</td>
                   <td className="px-5 py-3">{p.quantity}</td>
                   <td className="px-5 py-3">{fmtRs(p.unitCost)}</td>
                   <td className="px-5 py-3">{fmtRs(p.shippingCost)}</td>
@@ -391,6 +536,165 @@ export default function CostsPage() {
                       </button>
                     )}
                   </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-xl font-bold text-slate-800 mb-3">Raw Material Pool</h2>
+        <div className="bg-white rounded-2xl shadow overflow-x-auto">
+          <table className="w-full text-left min-w-[640px]">
+            <thead className="bg-slate-50 text-slate-500 text-sm">
+              <tr>
+                <th className="px-5 py-3">Material</th>
+                <th className="px-5 py-3">Purchased</th>
+                <th className="px-5 py-3">Allocated</th>
+                <th className="px-5 py-3">Remaining</th>
+                <th className="px-5 py-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {pools.length === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-6 text-center text-slate-400">
+                    No raw material purchased yet
+                  </td>
+                </tr>
+              )}
+              {pools.map((pool) => (
+                <tr key={`${pool.size}__${pool.type}`}>
+                  <td className="px-5 py-3">
+                    {pool.size} {pool.type}
+                  </td>
+                  <td className="px-5 py-3">{pool.purchased}</td>
+                  <td className="px-5 py-3">{pool.allocated}</td>
+                  <td className={`px-5 py-3 font-semibold ${pool.remaining > 0 ? "text-amber-600" : "text-slate-700"}`}>
+                    {pool.remaining}
+                  </td>
+                  <td className="px-5 py-3">
+                    {pool.remaining > 0 && pool.styles.length > 1 && (
+                      <button
+                        onClick={() => openAllocate(pool)}
+                        className="text-blue-700 font-medium hover:underline text-sm"
+                      >
+                        Allocate
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div>
+        <h2 className="text-xl font-bold text-slate-800 mb-3">Handle Cap</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mb-4">
+          <div className="bg-white rounded-2xl shadow p-6">
+            <p className="text-sm text-slate-500 mb-1">Stock</p>
+            <p className="text-2xl font-bold text-slate-800">{handleCap?.stock ?? 0}</p>
+          </div>
+          <div className="bg-white rounded-2xl shadow p-6">
+            <p className="text-sm text-slate-500 mb-1">Last Unit Cost</p>
+            <p className="text-2xl font-bold text-slate-800">{fmtRs(handleCap?.lastUnitCost ?? 0)}</p>
+          </div>
+          <div className="bg-white rounded-2xl shadow p-6 flex flex-col gap-2">
+            <p className="text-sm text-slate-500">Add-on Price (Rs)</p>
+            <div className="flex items-center gap-2">
+              <input
+                type="number"
+                value={addOnPriceInput}
+                onChange={(e) => setAddOnPriceInput(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2 w-24"
+              />
+              <button
+                onClick={saveAddOnPrice}
+                disabled={addOnSaving}
+                className="bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-white font-medium px-4 py-2 rounded-lg transition"
+              >
+                Save
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <form
+          onSubmit={addHandleCapPurchase}
+          className="bg-white rounded-2xl shadow p-6 flex flex-wrap gap-4 items-end mb-4"
+        >
+          <div className="flex flex-col gap-1">
+            <label className="text-sm text-slate-500">Supplier</label>
+            <select
+              value={hcSupplierId}
+              onChange={(e) => setHcSupplierId(e.target.value)}
+              className="border border-slate-300 rounded-lg px-3 py-2 min-w-[160px]"
+            >
+              <option value="">Select supplier</option>
+              {suppliers.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-sm text-slate-500">Quantity</label>
+            <input
+              type="number"
+              value={hcQuantity}
+              onChange={(e) => setHcQuantity(e.target.value)}
+              className="border border-slate-300 rounded-lg px-3 py-2 w-28"
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label className="text-sm text-slate-500">Unit Cost (Rs)</label>
+            <input
+              type="number"
+              value={hcUnitCost}
+              onChange={(e) => setHcUnitCost(e.target.value)}
+              className="border border-slate-300 rounded-lg px-3 py-2 w-28"
+            />
+          </div>
+          <button
+            type="submit"
+            disabled={hcBusy}
+            className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold px-6 py-2.5 rounded-lg transition"
+          >
+            Add Purchase
+          </button>
+          {hcError && <p className="text-red-600 text-sm">{hcError}</p>}
+        </form>
+
+        <div className="bg-white rounded-2xl shadow overflow-x-auto">
+          <table className="w-full text-left min-w-[480px]">
+            <thead className="bg-slate-50 text-slate-500 text-sm">
+              <tr>
+                <th className="px-5 py-3">Date</th>
+                <th className="px-5 py-3">Supplier</th>
+                <th className="px-5 py-3">Qty</th>
+                <th className="px-5 py-3">Unit Cost</th>
+                <th className="px-5 py-3">Total Cost</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {(handleCap?.purchases.length ?? 0) === 0 && (
+                <tr>
+                  <td colSpan={5} className="px-5 py-6 text-center text-slate-400">
+                    No handle cap purchases yet
+                  </td>
+                </tr>
+              )}
+              {handleCap?.purchases.map((p) => (
+                <tr key={p.id}>
+                  <td className="px-5 py-3">{new Date(p.date).toLocaleDateString()}</td>
+                  <td className="px-5 py-3">{p.supplierName}</td>
+                  <td className="px-5 py-3">{p.quantity}</td>
+                  <td className="px-5 py-3">{fmtRs(p.unitCost)}</td>
+                  <td className="px-5 py-3 font-semibold">{fmtRs(p.totalCost)}</td>
                 </tr>
               ))}
             </tbody>
@@ -431,7 +735,7 @@ export default function CostsPage() {
           <div className="bg-white rounded-2xl p-8 shadow-2xl w-full max-w-md flex flex-col gap-4">
             <h2 className="text-xl font-bold text-slate-800">Log Payment</h2>
             <p className="text-slate-600">
-              {payModal.supplierName} — {payModal.productLabel}
+              {payModal.supplierName} — {payModal.materialLabel}
             </p>
             <p className="text-slate-600">
               Balance Due: <span className="font-bold text-red-600">{fmtRs(payModal.balanceDue)}</span>
@@ -464,6 +768,48 @@ export default function CostsPage() {
                 className="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-lg transition"
               >
                 Confirm Payment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {allocateModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-8 shadow-2xl w-full max-w-md flex flex-col gap-4">
+            <h2 className="text-xl font-bold text-slate-800">
+              Allocate {allocateModal.size} {allocateModal.type}
+            </h2>
+            <p className="text-slate-600">
+              Remaining in pool:{" "}
+              <span className="font-bold text-amber-600">{allocateModal.remaining}</span>
+            </p>
+            <div className="flex flex-col gap-3">
+              {allocateModal.styles.map((style) => (
+                <div key={style.id} className="flex items-center justify-between gap-3">
+                  <label className="text-slate-700">{style.label}</label>
+                  <input
+                    type="number"
+                    value={allocateValues[style.id] ?? ""}
+                    onChange={(e) =>
+                      setAllocateValues((prev) => ({ ...prev, [style.id]: e.target.value }))
+                    }
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-28"
+                  />
+                </div>
+              ))}
+            </div>
+            {allocateError && <p className="text-red-600 text-sm">{allocateError}</p>}
+            <div className="flex justify-end gap-3 mt-2">
+              <button onClick={() => setAllocateModal(null)} className="px-4 py-2 text-slate-500">
+                Cancel
+              </button>
+              <button
+                onClick={submitAllocate}
+                disabled={allocateBusy}
+                className="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-lg transition"
+              >
+                Confirm Allocation
               </button>
             </div>
           </div>

@@ -6,6 +6,8 @@ type CartItemInput = {
   productId: string;
   quantity: number;
   pricePerUnit: number;
+  hasHandleCap?: boolean;
+  handleCapPrice?: number;
 };
 
 const PAYMENT_METHODS = ["CASH", "ONLINE", "PARTIAL"] as const;
@@ -36,13 +38,17 @@ export async function POST(req: Request) {
       !Number.isFinite(item.quantity) ||
       item.quantity <= 0 ||
       !Number.isFinite(item.pricePerUnit) ||
-      item.pricePerUnit < 0
+      item.pricePerUnit < 0 ||
+      (item.hasHandleCap && (!Number.isFinite(item.handleCapPrice) || (item.handleCapPrice as number) < 0))
     ) {
       return NextResponse.json({ error: "Invalid cart item" }, { status: 400 });
     }
   }
 
-  const totalAmount = items.reduce((sum, i) => sum + i.quantity * i.pricePerUnit, 0);
+  const totalAmount = items.reduce(
+    (sum, i) => sum + i.quantity * (i.pricePerUnit + (i.hasHandleCap ? i.handleCapPrice || 0 : 0)),
+    0
+  );
   const rawPaid = Number(body?.amountPaid);
   const amountPaid =
     paymentMethod === "CASH" || paymentMethod === "ONLINE"
@@ -63,12 +69,17 @@ export async function POST(req: Request) {
           workerCashAlert,
           workerId: session.user.id,
           items: {
-            create: items.map((i) => ({
-              productId: i.productId,
-              quantity: i.quantity,
-              pricePerUnit: i.pricePerUnit,
-              subtotal: i.quantity * i.pricePerUnit,
-            })),
+            create: items.map((i) => {
+              const handleCapPrice = i.hasHandleCap ? i.handleCapPrice || 0 : 0;
+              return {
+                productId: i.productId,
+                quantity: i.quantity,
+                pricePerUnit: i.pricePerUnit,
+                hasHandleCap: !!i.hasHandleCap,
+                handleCapPrice,
+                subtotal: i.quantity * (i.pricePerUnit + handleCapPrice),
+              };
+            }),
           },
         },
         include: { items: true },

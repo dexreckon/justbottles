@@ -53,8 +53,9 @@ export async function GET(req: Request) {
 
   const lastUnitCostMap = new Map<string, number>();
   for (const purchase of lastPurchases) {
-    if (!lastUnitCostMap.has(purchase.productId)) {
-      lastUnitCostMap.set(purchase.productId, purchase.unitCost);
+    const key = `${purchase.size}__${purchase.type}`;
+    if (!lastUnitCostMap.has(key)) {
+      lastUnitCostMap.set(key, purchase.unitCost);
     }
   }
 
@@ -86,7 +87,7 @@ export async function GET(req: Request) {
     products: products.map((p) => ({
       id: p.id,
       label: productLabel(p),
-      lastUnitCost: lastUnitCostMap.get(p.id) ?? 0,
+      lastUnitCost: lastUnitCostMap.get(`${p.size}__${p.type}`) ?? 0,
     })),
     wasteSales: wasteSales.map((s) => ({
       id: s.id,

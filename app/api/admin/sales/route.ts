@@ -55,6 +55,8 @@ export async function GET(req: Request) {
         productLabel: productLabel(i.product),
         quantity: i.quantity,
         pricePerUnit: i.pricePerUnit,
+        hasHandleCap: i.hasHandleCap,
+        handleCapPrice: i.handleCapPrice,
         subtotal: i.subtotal,
       })),
     })),

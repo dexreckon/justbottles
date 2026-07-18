@@ -11,6 +11,8 @@ type CartItem = {
   label: string;
   pricePerUnit: number;
   quantity: number;
+  hasHandleCap: boolean;
+  handleCapPrice: number;
 };
 
 type Screen = "products" | "customer" | "payment" | "confirm" | "success";
@@ -18,9 +20,11 @@ type PaymentMethod = "CASH" | "ONLINE" | "PARTIAL";
 
 export default function SaleFlow({
   products,
+  handleCapAddOnPrice,
   onExit,
 }: {
   products: Product[];
+  handleCapAddOnPrice: number;
   onExit: () => void;
 }) {
   const router = useRouter();
@@ -30,6 +34,7 @@ export default function SaleFlow({
   const [qty, setQty] = useState("");
   const [unitPrice, setUnitPrice] = useState("");
   const [discountMode, setDiscountMode] = useState(false);
+  const [hasHandleCap, setHasHandleCap] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [amountPaid, setAmountPaid] = useState("");
@@ -42,7 +47,10 @@ export default function SaleFlow({
     balance: number;
   } | null>(null);
 
-  const total = cart.reduce((sum, i) => sum + i.pricePerUnit * i.quantity, 0);
+  const total = cart.reduce(
+    (sum, i) => sum + (i.pricePerUnit + (i.hasHandleCap ? i.handleCapPrice : 0)) * i.quantity,
+    0
+  );
   const paidNum =
     paymentMethod === "CASH" || paymentMethod === "ONLINE" ? total : Number(amountPaid || 0);
   const balance = Math.max(total - paidNum, 0);
@@ -52,6 +60,7 @@ export default function SaleFlow({
     setQty("");
     setUnitPrice(String(p.pricePerUnit));
     setDiscountMode(false);
+    setHasHandleCap(false);
   }
 
   function closeOverlay() {
@@ -59,19 +68,26 @@ export default function SaleFlow({
     setQty("");
     setUnitPrice("");
     setDiscountMode(false);
+    setHasHandleCap(false);
   }
 
   function addToCart() {
     const price = Number(unitPrice);
     if (!pendingProduct || !qty || Number(qty) <= 0 || !Number.isFinite(price) || price < 0) return;
     const q = Number(qty);
+    const capApplied = pendingProduct.supportsHandleCap && hasHandleCap;
     setCart((prev) => {
       const existing = prev.find(
-        (i) => i.productId === pendingProduct.id && i.pricePerUnit === price
+        (i) =>
+          i.productId === pendingProduct.id &&
+          i.pricePerUnit === price &&
+          i.hasHandleCap === capApplied
       );
       if (existing) {
         return prev.map((i) =>
-          i.productId === pendingProduct.id && i.pricePerUnit === price
+          i.productId === pendingProduct.id &&
+          i.pricePerUnit === price &&
+          i.hasHandleCap === capApplied
             ? { ...i, quantity: i.quantity + q }
             : i
         );
@@ -83,14 +99,16 @@ export default function SaleFlow({
           label: productLabel(pendingProduct),
           pricePerUnit: price,
           quantity: q,
+          hasHandleCap: capApplied,
+          handleCapPrice: capApplied ? handleCapAddOnPrice : 0,
         },
       ];
     });
     closeOverlay();
   }
 
-  function removeItem(productId: string) {
-    setCart((prev) => prev.filter((i) => i.productId !== productId));
+  function removeItem(index: number) {
+    setCart((prev) => prev.filter((_, i) => i !== index));
   }
 
   async function submitSale() {
@@ -109,6 +127,8 @@ export default function SaleFlow({
             productId: i.productId,
             quantity: i.quantity,
             pricePerUnit: i.pricePerUnit,
+            hasHandleCap: i.hasHandleCap,
+            handleCapPrice: i.handleCapPrice,
           })),
         }),
       });
@@ -183,8 +203,13 @@ export default function SaleFlow({
                   <button
                     key={p.id}
                     onClick={() => openProduct(p)}
-                    className="rounded-2xl bg-white hover:bg-blue-50 active:scale-95 transition shadow-xl p-4 flex flex-col items-center gap-1"
+                    className="relative rounded-2xl bg-white hover:bg-blue-50 active:scale-95 transition shadow-xl p-4 flex flex-col items-center gap-1"
                   >
+                    {p.supportsHandleCap && (
+                      <span className="absolute top-2 right-2 text-xs bg-blue-100 text-blue-700 font-semibold px-2 py-0.5 rounded-full">
+                        Cap
+                      </span>
+                    )}
                     <span className="text-xl font-bold text-blue-900">{p.size}</span>
                     {p.style && <span className="text-lg text-blue-700">{p.style}</span>}
                     <span className="text-lg text-blue-700">{p.type}</span>
@@ -201,25 +226,35 @@ export default function SaleFlow({
               {cart.length === 0 && (
                 <p className="text-slate-400 text-center py-2 text-lg">Cart is empty</p>
               )}
-              {cart.map((item) => (
-                <div
-                  key={item.productId}
-                  className="flex items-center justify-between bg-slate-100 rounded-xl px-4 py-2"
-                >
-                  <div>
-                    <p className="font-semibold text-slate-800">{item.label}</p>
-                    <p className="text-slate-500 text-sm">
-                      {item.quantity} × Rs {item.pricePerUnit} = Rs {item.quantity * item.pricePerUnit}
-                    </p>
-                  </div>
-                  <button
-                    onClick={() => removeItem(item.productId)}
-                    className="text-red-600 text-2xl font-bold px-3 active:scale-90 transition"
+              {cart.map((item, index) => {
+                const unitTotal = item.pricePerUnit + (item.hasHandleCap ? item.handleCapPrice : 0);
+                return (
+                  <div
+                    key={index}
+                    className="flex items-center justify-between bg-slate-100 rounded-xl px-4 py-2"
                   >
-                    ✕
-                  </button>
-                </div>
-              ))}
+                    <div>
+                      <p className="font-semibold text-slate-800">
+                        {item.label}
+                        {item.hasHandleCap && (
+                          <span className="ml-2 text-xs text-blue-700 font-semibold">
+                            + Handle Cap
+                          </span>
+                        )}
+                      </p>
+                      <p className="text-slate-500 text-sm">
+                        {item.quantity} × Rs {unitTotal} = Rs {item.quantity * unitTotal}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => removeItem(index)}
+                      className="text-red-600 text-2xl font-bold px-3 active:scale-90 transition"
+                    >
+                      ✕
+                    </button>
+                  </div>
+                );
+              })}
             </div>
             <div className="flex items-center justify-between pt-2 border-t border-slate-200">
               <span className="text-2xl font-bold text-slate-800">Total: Rs {total}</span>
@@ -263,6 +298,19 @@ export default function SaleFlow({
                     Discount
                   </button>
                 </div>
+                {pendingProduct.supportsHandleCap && (
+                  <label className="flex items-center gap-2 bg-slate-100 rounded-xl px-4 py-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={hasHandleCap}
+                      onChange={(e) => setHasHandleCap(e.target.checked)}
+                      className="w-5 h-5"
+                    />
+                    <span className="text-slate-700 font-semibold">
+                      Add handle cap (+Rs {handleCapAddOnPrice})
+                    </span>
+                  </label>
+                )}
                 <NumberPad
                   value={qty}
                   onChange={setQty}
@@ -390,14 +438,18 @@ export default function SaleFlow({
               <span className="font-semibold">Customer:</span> {customerName}
             </p>
             <div className="border-t border-slate-200 pt-3 flex flex-col gap-1">
-              {cart.map((item) => (
-                <div key={item.productId} className="flex justify-between text-lg">
-                  <span>
-                    {item.label} × {item.quantity}
-                  </span>
-                  <span>Rs {item.quantity * item.pricePerUnit}</span>
-                </div>
-              ))}
+              {cart.map((item, index) => {
+                const unitTotal = item.pricePerUnit + (item.hasHandleCap ? item.handleCapPrice : 0);
+                return (
+                  <div key={index} className="flex justify-between text-lg">
+                    <span>
+                      {item.label}
+                      {item.hasHandleCap && " + Handle Cap"} × {item.quantity}
+                    </span>
+                    <span>Rs {item.quantity * unitTotal}</span>
+                  </div>
+                );
+              })}
             </div>
             <div className="border-t border-slate-200 pt-3 flex flex-col gap-1 text-lg">
               <div className="flex justify-between font-bold text-2xl">

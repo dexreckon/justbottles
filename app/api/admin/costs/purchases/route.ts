@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { productLabel } from "@/lib/product-label";
+import { productLabel, sizeTypeLabel } from "@/lib/product-label";
 
 const PAYMENT_STATUSES = ["PAID", "PARTIAL", "UNPAID"] as const;
 
@@ -20,7 +20,9 @@ export async function GET() {
       date: p.purchaseDate,
       supplierId: p.supplierId,
       supplierName: p.supplier.name,
-      productLabel: productLabel(p.product),
+      materialLabel: p.product ? productLabel(p.product) : sizeTypeLabel(p.size, p.type),
+      size: p.size,
+      type: p.type,
       quantity: p.quantity,
       unitCost: p.unitCost,
       shippingCost: p.shippingCost,
@@ -38,7 +40,8 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => null);
   const supplierId = body?.supplierId as string | undefined;
-  const productId = body?.productId as string | undefined;
+  const size = (body?.size as string | undefined)?.trim();
+  const type = (body?.type as string | undefined)?.trim();
   const quantity = Number(body?.quantity);
   const unitCost = Number(body?.unitCost);
   const shippingCost = Number(body?.shippingCost) || 0;
@@ -47,7 +50,8 @@ export async function POST(req: Request) {
 
   if (
     !supplierId ||
-    !productId ||
+    !size ||
+    !type ||
     !Number.isFinite(quantity) ||
     quantity <= 0 ||
     !Number.isFinite(unitCost) ||
@@ -65,21 +69,39 @@ export async function POST(req: Request) {
   if (paymentStatus === "UNPAID") amountPaid = 0;
   amountPaid = Math.min(Math.max(amountPaid, 0), totalCost);
   const balanceDue = Math.max(totalCost - amountPaid, 0);
+  const resolvedPurchaseDate = purchaseDate ? new Date(purchaseDate) : new Date();
 
   const purchase = await prisma.rawMaterialPurchase.create({
     data: {
       supplierId,
-      productId,
+      size,
+      type,
       quantity,
       unitCost,
       shippingCost,
       totalCost,
-      purchaseDate: purchaseDate ? new Date(purchaseDate) : new Date(),
+      purchaseDate: resolvedPurchaseDate,
       paymentStatus: paymentStatus as "PAID" | "PARTIAL" | "UNPAID",
       amountPaid,
       balanceDue,
     },
   });
+
+  const matchingProducts = await prisma.product.findMany({
+    where: { size, type, isActive: true },
+  });
+
+  if (matchingProducts.length === 1) {
+    await prisma.rawMaterialAllocation.create({
+      data: {
+        size,
+        type,
+        productId: matchingProducts[0].id,
+        quantity,
+        date: resolvedPurchaseDate,
+      },
+    });
+  }
 
   return NextResponse.json(purchase, { status: 201 });
 }

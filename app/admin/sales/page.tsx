@@ -8,6 +8,8 @@ type BillItem = {
   productLabel: string;
   quantity: number;
   pricePerUnit: number;
+  hasHandleCap: boolean;
+  handleCapPrice: number;
   subtotal: number;
 };
 
@@ -232,9 +234,16 @@ export default function SalesPage() {
                           <tbody>
                             {bill.items.map((item, idx) => (
                               <tr key={idx}>
-                                <td className="py-1">{item.productLabel}</td>
+                                <td className="py-1">
+                                  {item.productLabel}
+                                  {item.hasHandleCap && (
+                                    <span className="text-xs text-blue-700"> + Handle Cap</span>
+                                  )}
+                                </td>
                                 <td className="py-1">{item.quantity}</td>
-                                <td className="py-1">{fmtRs(item.pricePerUnit)}</td>
+                                <td className="py-1">
+                                  {fmtRs(item.pricePerUnit + item.handleCapPrice)}
+                                </td>
                                 <td className="py-1">{fmtRs(item.subtotal)}</td>
                               </tr>
                             ))}

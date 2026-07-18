@@ -12,7 +12,12 @@ export async function PATCH(
   const { id } = await params;
   const body = await req.json().catch(() => null);
 
-  const data: { pricePerUnit?: number; costPerUnit?: number; isActive?: boolean } = {};
+  const data: {
+    pricePerUnit?: number;
+    costPerUnit?: number;
+    supportsHandleCap?: boolean;
+    isActive?: boolean;
+  } = {};
   if (typeof body?.pricePerUnit === "number" && body.pricePerUnit >= 0) {
     data.pricePerUnit = body.pricePerUnit;
   }
@@ -21,6 +26,9 @@ export async function PATCH(
   }
   if (typeof body?.isActive === "boolean") {
     data.isActive = body.isActive;
+  }
+  if (typeof body?.supportsHandleCap === "boolean") {
+    data.supportsHandleCap = body.supportsHandleCap;
   }
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to update" }, { status: 400 });

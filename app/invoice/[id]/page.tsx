@@ -67,9 +67,16 @@ export default async function InvoicePage({
           <tbody className="divide-y divide-slate-200">
             {bill.items.map((item) => (
               <tr key={item.id}>
-                <td className="py-2">{productLabel(item.product)}</td>
+                <td className="py-2">
+                  {productLabel(item.product)}
+                  {item.hasHandleCap && (
+                    <span className="text-xs text-slate-500"> + Handle Cap</span>
+                  )}
+                </td>
                 <td className="py-2 text-right">{item.quantity}</td>
-                <td className="py-2 text-right">{fmtRs(item.pricePerUnit)}</td>
+                <td className="py-2 text-right">
+                  {fmtRs(item.pricePerUnit + item.handleCapPrice)}
+                </td>
                 <td className="py-2 text-right">{fmtRs(item.subtotal)}</td>
               </tr>
             ))}

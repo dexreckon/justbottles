@@ -19,7 +19,7 @@ export async function GET() {
     monthlyRevenueAgg,
     monthlyExpensesAgg,
     monthlyRawCostsAgg,
-    monthlyDebtRepaymentsAgg,
+    monthlyHandleCapCostsAgg,
     monthlyBottlesSoldAgg,
     customerBalanceAgg,
     supplierBalanceAgg,
@@ -59,9 +59,9 @@ export async function GET() {
       _sum: { totalCost: true },
       where: { purchaseDate: { gte: startOfMonth } },
     }),
-    prisma.debtRepayment.aggregate({
-      _sum: { amount: true },
-      where: { date: { gte: startOfMonth } },
+    prisma.handleCapPurchase.aggregate({
+      _sum: { totalCost: true },
+      where: { purchaseDate: { gte: startOfMonth } },
     }),
     prisma.billItem.aggregate({
       _sum: { quantity: true },
@@ -91,9 +91,9 @@ export async function GET() {
 
   const monthlyRevenue = monthlyRevenueAgg._sum.totalAmount || 0;
   const monthlyExpenses = monthlyExpensesAgg._sum.amount || 0;
-  const monthlyRawCosts = monthlyRawCostsAgg._sum.totalCost || 0;
-  const monthlyDebtRepayments = monthlyDebtRepaymentsAgg._sum.amount || 0;
-  const netProfit = monthlyRevenue - monthlyRawCosts - monthlyExpenses - monthlyDebtRepayments;
+  const monthlyRawCosts =
+    (monthlyRawCostsAgg._sum.totalCost || 0) + (monthlyHandleCapCostsAgg._sum.totalCost || 0);
+  const netProfit = monthlyRevenue - monthlyRawCosts - monthlyExpenses;
 
   const activeDebtsRemaining = debts.reduce((sum, d) => {
     const repaid = d.repayments.reduce((s, r) => s + r.amount, 0);
@@ -119,7 +119,6 @@ export async function GET() {
       revenue: monthlyRevenue,
       expenses: monthlyExpenses,
       rawMaterialCosts: monthlyRawCosts,
-      debtRepayments: monthlyDebtRepayments,
       bottlesSold: monthlyBottlesSoldAgg._sum.quantity || 0,
       netProfit,
     },

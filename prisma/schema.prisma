@@ -25,20 +25,22 @@ enum Role {
 }
 
 model Product {
-  id           String   @id @default(cuid())
-  size         String
-  style        String?
-  type         String
-  pricePerUnit Float    @default(0)
-  costPerUnit  Float    @default(0)
-  isActive     Boolean  @default(true)
-  createdAt    DateTime @default(now())
+  id                String   @id @default(cuid())
+  size              String
+  style             String?
+  type              String
+  pricePerUnit      Float    @default(0)
+  costPerUnit       Float    @default(0)
+  supportsHandleCap Boolean  @default(false)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
 
   productions ProductionLog[]
   wastes      WasteLog[]
   billItems   BillItem[]
   purchases   RawMaterialPurchase[]
   wasteSales  WasteSale[]
+  allocations RawMaterialAllocation[]
 }
 
 model ProductionLog {
@@ -72,16 +74,19 @@ model Supplier {
   notes     String?
   createdAt DateTime @default(now())
 
-  purchases RawMaterialPurchase[]
-  payments  SupplierPayment[]
+  purchases          RawMaterialPurchase[]
+  payments           SupplierPayment[]
+  handleCapPurchases HandleCapPurchase[]
 }
 
 model RawMaterialPurchase {
   id            String        @id @default(cuid())
   supplierId    String
   supplier      Supplier      @relation(fields: [supplierId], references: [id])
-  productId     String
-  product       Product       @relation(fields: [productId], references: [id])
+  productId     String?
+  product       Product?      @relation(fields: [productId], references: [id])
+  size          String        @default("")
+  type          String        @default("")
   quantity      Float
   unitCost      Float
   shippingCost  Float         @default(0)
@@ -99,6 +104,34 @@ enum PaymentStatus {
   PAID
   PARTIAL
   UNPAID
+}
+
+model RawMaterialAllocation {
+  id        String   @id @default(cuid())
+  size      String
+  type      String
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+  quantity  Float
+  date      DateTime @default(now())
+  createdAt DateTime @default(now())
+}
+
+model HandleCapPurchase {
+  id           String   @id @default(cuid())
+  supplierId   String
+  supplier     Supplier @relation(fields: [supplierId], references: [id])
+  quantity     Float
+  unitCost     Float
+  totalCost    Float
+  purchaseDate DateTime @default(now())
+  createdAt    DateTime @default(now())
+}
+
+model HandleCapSettings {
+  id         String   @id @default("singleton")
+  addOnPrice Float    @default(0)
+  updatedAt  DateTime @updatedAt
 }
 
 model SupplierPayment {
@@ -135,14 +168,16 @@ enum BillPayment {
 }
 
 model BillItem {
-  id           String  @id @default(cuid())
-  billId       String
-  bill         Bill    @relation(fields: [billId], references: [id])
-  productId    String
-  product      Product @relation(fields: [productId], references: [id])
-  quantity     Int
-  pricePerUnit Float
-  subtotal     Float
+  id             String  @id @default(cuid())
+  billId         String
+  bill           Bill    @relation(fields: [billId], references: [id])
+  productId      String
+  product        Product @relation(fields: [productId], references: [id])
+  quantity       Int
+  pricePerUnit   Float
+  hasHandleCap   Boolean @default(false)
+  handleCapPrice Float   @default(0)
+  subtotal       Float
 }
 
 model CustomerBalance {
