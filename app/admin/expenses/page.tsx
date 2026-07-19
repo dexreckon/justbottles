@@ -12,6 +12,7 @@ const CATEGORIES = [
   "FUEL",
   "DAILY_MISC",
   "FOOD",
+  "SHIPPING",
   "OTHER",
 ];
 

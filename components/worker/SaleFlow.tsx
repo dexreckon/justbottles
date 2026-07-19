@@ -35,6 +35,7 @@ export default function SaleFlow({
   const [unitPrice, setUnitPrice] = useState("");
   const [discountMode, setDiscountMode] = useState(false);
   const [hasHandleCap, setHasHandleCap] = useState(false);
+  const [billDiscount, setBillDiscount] = useState("");
   const [customerName, setCustomerName] = useState("");
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | null>(null);
   const [amountPaid, setAmountPaid] = useState("");
@@ -47,10 +48,12 @@ export default function SaleFlow({
     balance: number;
   } | null>(null);
 
-  const total = cart.reduce(
+  const subtotal = cart.reduce(
     (sum, i) => sum + (i.pricePerUnit + (i.hasHandleCap ? i.handleCapPrice : 0)) * i.quantity,
     0
   );
+  const billDiscountNum = Math.min(Math.max(Number(billDiscount) || 0, 0), subtotal);
+  const total = subtotal - billDiscountNum;
   const paidNum =
     paymentMethod === "CASH" || paymentMethod === "ONLINE" ? total : Number(amountPaid || 0);
   const balance = Math.max(total - paidNum, 0);
@@ -123,6 +126,7 @@ export default function SaleFlow({
           customerName,
           paymentMethod,
           amountPaid: paidNum,
+          discountAmount: billDiscountNum,
           items: cart.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,
@@ -132,12 +136,15 @@ export default function SaleFlow({
           })),
         }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Something went wrong. Try again.");
+      }
       const bill = await res.json();
       setBillResult({ id: bill.id, total, paid: paidNum, balance });
       setScreen("success");
-    } catch {
-      setError("Something went wrong. Try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
     } finally {
       setSubmitting(false);
     }
@@ -145,6 +152,7 @@ export default function SaleFlow({
 
   function newSale() {
     setCart([]);
+    setBillDiscount("");
     setCustomerName("");
     setPaymentMethod(null);
     setAmountPaid("");
@@ -256,8 +264,27 @@ export default function SaleFlow({
                 );
               })}
             </div>
-            <div className="flex items-center justify-between pt-2 border-t border-slate-200">
-              <span className="text-2xl font-bold text-slate-800">Total: Rs {total}</span>
+            {cart.length > 0 && (
+              <div className="flex items-center gap-2 pt-2 border-t border-slate-200">
+                <label className="text-slate-500 text-sm font-medium">Discount (Rs)</label>
+                <input
+                  type="number"
+                  value={billDiscount}
+                  onChange={(e) => setBillDiscount(e.target.value)}
+                  placeholder="0"
+                  className="w-24 border border-slate-300 rounded-lg px-2 py-1"
+                />
+              </div>
+            )}
+            <div className="flex items-center justify-between pt-2">
+              <div>
+                {billDiscountNum > 0 && (
+                  <p className="text-slate-500 text-sm">
+                    Subtotal Rs {subtotal} − Rs {billDiscountNum} discount
+                  </p>
+                )}
+                <span className="text-2xl font-bold text-slate-800">Total: Rs {total}</span>
+              </div>
               <button
                 onClick={() => setScreen("customer")}
                 disabled={cart.length === 0}
@@ -452,6 +479,18 @@ export default function SaleFlow({
               })}
             </div>
             <div className="border-t border-slate-200 pt-3 flex flex-col gap-1 text-lg">
+              {billDiscountNum > 0 && (
+                <>
+                  <div className="flex justify-between text-slate-500">
+                    <span>Subtotal</span>
+                    <span>Rs {subtotal}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-500">
+                    <span>Discount</span>
+                    <span>− Rs {billDiscountNum}</span>
+                  </div>
+                </>
+              )}
               <div className="flex justify-between font-bold text-2xl">
                 <span>Total</span>
                 <span>Rs {total}</span>

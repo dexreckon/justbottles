@@ -12,7 +12,6 @@ type Product = {
   costPerUnit: number;
   supportsHandleCap: boolean;
   isActive: boolean;
-  rawMaterialStock: number;
   bottlesMade: number;
 };
 
@@ -151,7 +150,6 @@ export default function ProductsPage() {
               <th className="px-5 py-3">Price (Rs)</th>
               <th className="px-5 py-3">Cost (Rs)</th>
               <th className="px-5 py-3">Profit / Unit</th>
-              <th className="px-5 py-3">Raw Material Stock</th>
               <th className="px-5 py-3">Bottles Made</th>
               <th className="px-5 py-3">Handle Cap</th>
               <th className="px-5 py-3">Status</th>
@@ -243,13 +241,6 @@ export default function ProductsPage() {
                   >
                     {fmtRs(profit)}
                   </td>
-                  <td
-                    className={`px-5 py-3 font-semibold ${
-                      p.rawMaterialStock < 0 ? "text-red-600" : "text-slate-700"
-                    }`}
-                  >
-                    {p.rawMaterialStock}
-                  </td>
                   <td className="px-5 py-3">{p.bottlesMade}</td>
                   <td className="px-5 py-3">
                     <input
@@ -287,10 +278,8 @@ export default function ProductsPage() {
 
       <p className="text-xs text-slate-400 -mt-4">
         Changing a price or cost updates all products of that size + type together. Cost is always
-        manual — it never changes on its own when you log a raw material purchase. Raw Material
-        Stock = raw material allocated to this style minus bottles produced from it; it can go
-        negative if you produce more than you&apos;ve allocated. Handle Cap marks which products
-        offer the handle cap add-on at sale time.
+        manual — it never changes on its own when you log a raw material purchase. Handle Cap
+        marks which products offer the handle cap add-on at sale time.
       </p>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

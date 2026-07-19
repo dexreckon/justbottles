@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { productLabel } from "@/lib/product-label";
 import { sendSaleNotificationEmail } from "@/lib/email";
+import { requireActiveWorkerSession } from "@/lib/session";
 
 type CartItemInput = {
   productId: string;
@@ -15,10 +15,8 @@ type CartItemInput = {
 const PAYMENT_METHODS = ["CASH", "ONLINE", "PARTIAL"] as const;
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const { session, error: sessionError } = await requireActiveWorkerSession();
+  if (sessionError) return sessionError;
 
   const body = await req.json().catch(() => null);
   const customerName = (body?.customerName as string | undefined)?.trim();
@@ -47,10 +45,13 @@ export async function POST(req: Request) {
     }
   }
 
-  const totalAmount = items.reduce(
+  const subtotal = items.reduce(
     (sum, i) => sum + i.quantity * (i.pricePerUnit + (i.hasHandleCap ? i.handleCapPrice || 0 : 0)),
     0
   );
+  const rawDiscount = Number(body?.discountAmount);
+  const discountAmount = Math.min(Math.max(Number.isFinite(rawDiscount) ? rawDiscount : 0, 0), subtotal);
+  const totalAmount = subtotal - discountAmount;
   const rawPaid = Number(body?.amountPaid);
   const amountPaid =
     paymentMethod === "CASH" || paymentMethod === "ONLINE"
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
         data: {
           customerName,
           paymentMethod: paymentMethod as "CASH" | "ONLINE" | "PARTIAL",
+          discountAmount,
           totalAmount,
           amountPaid,
           balanceDue,
@@ -110,6 +112,7 @@ export async function POST(req: Request) {
       customerName: bill.customerName,
       workerName: bill.worker.name,
       paymentMethod: bill.paymentMethod,
+      discountAmount: bill.discountAmount,
       totalAmount: bill.totalAmount,
       amountPaid: bill.amountPaid,
       balanceDue: bill.balanceDue,

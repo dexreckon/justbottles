@@ -84,6 +84,18 @@ export default async function InvoicePage({
         </table>
 
         <div className="border-t-2 border-slate-800 pt-4 flex flex-col gap-1 text-sm ml-auto max-w-xs">
+          {bill.discountAmount > 0 && (
+            <>
+              <div className="flex justify-between">
+                <span>Subtotal</span>
+                <span>{fmtRs(bill.totalAmount + bill.discountAmount)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Discount</span>
+                <span>− {fmtRs(bill.discountAmount)}</span>
+              </div>
+            </>
+          )}
           <div className="flex justify-between text-xl font-bold">
             <span>Total</span>
             <span>{fmtRs(bill.totalAmount)}</span>

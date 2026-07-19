@@ -91,12 +91,15 @@ export default function ProductionPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId: logProductId, quantity: Number(logQuantity) }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Failed to log production");
+      }
       setLogProductId("");
       setLogQuantity("");
       await load();
-    } catch {
-      setLogError("Failed to log production");
+    } catch (e) {
+      setLogError(e instanceof Error ? e.message : "Failed to log production");
     } finally {
       setLogBusy(false);
     }

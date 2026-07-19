@@ -40,7 +40,6 @@ model Product {
   billItems   BillItem[]
   purchases   RawMaterialPurchase[]
   wasteSales  WasteSale[]
-  allocations RawMaterialAllocation[]
 }
 
 model ProductionLog {
@@ -87,6 +86,7 @@ model RawMaterialPurchase {
   product       Product?      @relation(fields: [productId], references: [id])
   size          String        @default("")
   type          String        @default("")
+  description   String?
   quantity      Float
   unitCost      Float
   shippingCost  Float         @default(0)
@@ -104,17 +104,6 @@ enum PaymentStatus {
   PAID
   PARTIAL
   UNPAID
-}
-
-model RawMaterialAllocation {
-  id        String   @id @default(cuid())
-  size      String
-  type      String
-  productId String
-  product   Product  @relation(fields: [productId], references: [id])
-  quantity  Float
-  date      DateTime @default(now())
-  createdAt DateTime @default(now())
 }
 
 model HandleCapPurchase {
@@ -164,6 +153,7 @@ model Bill {
   id                     String      @id @default(cuid())
   customerName           String
   paymentMethod          BillPayment
+  discountAmount         Float       @default(0)
   totalAmount            Float
   amountPaid             Float
   balanceDue             Float
@@ -223,6 +213,7 @@ enum ExpenseCategory {
   DAILY_MISC
   FOOD
   DEBT_REPAYMENT
+  SHIPPING
   OTHER
 }
 

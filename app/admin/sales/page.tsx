@@ -1,8 +1,10 @@
 "use client";
 
 import { Fragment, useEffect, useState, useCallback } from "react";
+import type { Product } from "@prisma/client";
 import { fmtRs } from "@/lib/format";
 import StatCard from "@/components/admin/StatCard";
+import SaleFlow from "@/components/worker/SaleFlow";
 
 type BillItem = {
   productLabel: string;
@@ -18,6 +20,7 @@ type Bill = {
   date: string;
   customerName: string;
   itemCount: number;
+  discountAmount: number;
   totalAmount: number;
   paymentMethod: "CASH" | "ONLINE" | "PARTIAL";
   amountPaid: number;
@@ -45,6 +48,19 @@ export default function SalesPage() {
   const [paymentMethod, setPaymentMethod] = useState("");
   const [customer, setCustomer] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  const [showSale, setShowSale] = useState(false);
+  const [saleProducts, setSaleProducts] = useState<Product[]>([]);
+  const [handleCapAddOnPrice, setHandleCapAddOnPrice] = useState(0);
+
+  useEffect(() => {
+    fetch("/api/admin/products")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data: Product[]) => setSaleProducts(data.filter((p) => p.isActive)));
+    fetch("/api/admin/handle-cap/purchases")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => data && setHandleCapAddOnPrice(data.addOnPrice));
+  }, []);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -86,7 +102,28 @@ export default function SalesPage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <h1 className="text-3xl font-bold text-slate-800">Sales</h1>
+      <div className="flex items-center justify-between">
+        <h1 className="text-3xl font-bold text-slate-800">Sales</h1>
+        <button
+          onClick={() => setShowSale(true)}
+          className="bg-blue-600 hover:bg-blue-500 text-white font-semibold px-5 py-2.5 rounded-lg transition"
+        >
+          + New Sale
+        </button>
+      </div>
+
+      {showSale && (
+        <div className="fixed inset-0 z-50">
+          <SaleFlow
+            products={saleProducts}
+            handleCapAddOnPrice={handleCapAddOnPrice}
+            onExit={() => {
+              setShowSale(false);
+              load();
+            }}
+          />
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <StatCard label="Bills" value={`${bills.length}`} />
@@ -191,7 +228,14 @@ export default function SalesPage() {
                     <td className="px-5 py-3">{new Date(bill.date).toLocaleString()}</td>
                     <td className="px-5 py-3">{bill.customerName}</td>
                     <td className="px-5 py-3">{bill.itemCount} products</td>
-                    <td className="px-5 py-3 font-semibold">{fmtRs(bill.totalAmount)}</td>
+                    <td className="px-5 py-3 font-semibold">
+                      {fmtRs(bill.totalAmount)}
+                      {bill.discountAmount > 0 && (
+                        <span className="block text-xs text-green-700 font-normal">
+                          {fmtRs(bill.discountAmount)} off
+                        </span>
+                      )}
+                    </td>
                     <td className="px-5 py-3">{bill.paymentMethod}</td>
                     <td className="px-5 py-3">{fmtRs(bill.amountPaid)}</td>
                     <td className={`px-5 py-3 font-semibold ${bill.balanceDue > 0 ? "text-red-600" : "text-slate-700"}`}>

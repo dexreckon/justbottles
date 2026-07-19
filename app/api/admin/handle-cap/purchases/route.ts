@@ -67,13 +67,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   }
 
-  const totalCost = quantity * unitCost + shippingCost;
+  const totalCost = quantity * unitCost;
 
   let amountPaid = Number(body?.amountPaid) || 0;
   if (paymentStatus === "PAID") amountPaid = totalCost;
   if (paymentStatus === "UNPAID") amountPaid = 0;
   amountPaid = Math.min(Math.max(amountPaid, 0), totalCost);
   const balanceDue = Math.max(totalCost - amountPaid, 0);
+  const resolvedPurchaseDate = purchaseDate ? new Date(purchaseDate) : new Date();
 
   const purchase = await prisma.handleCapPurchase.create({
     data: {
@@ -82,12 +83,23 @@ export async function POST(req: Request) {
       unitCost,
       shippingCost,
       totalCost,
-      purchaseDate: purchaseDate ? new Date(purchaseDate) : new Date(),
+      purchaseDate: resolvedPurchaseDate,
       paymentStatus: paymentStatus as "PAID" | "PARTIAL" | "UNPAID",
       amountPaid,
       balanceDue,
     },
   });
+
+  if (shippingCost > 0) {
+    await prisma.expense.create({
+      data: {
+        category: "SHIPPING",
+        amount: shippingCost,
+        description: "Shipping — Handle Cap purchase",
+        date: resolvedPurchaseDate,
+      },
+    });
+  }
 
   return NextResponse.json(purchase, { status: 201 });
 }

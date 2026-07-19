@@ -33,11 +33,14 @@ export default function WasteFlow({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ productId: product.id, quantity: Number(qty) }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Something went wrong. Try again.");
+      }
       setStep("success");
       setTimeout(onExit, 1200);
-    } catch {
-      setError("Something went wrong. Try again.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong. Try again.");
       setSubmitting(false);
     }
   }

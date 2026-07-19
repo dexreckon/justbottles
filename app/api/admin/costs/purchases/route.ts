@@ -20,9 +20,14 @@ export async function GET() {
       date: p.purchaseDate,
       supplierId: p.supplierId,
       supplierName: p.supplier.name,
-      materialLabel: p.product ? productLabel(p.product) : sizeTypeLabel(p.size, p.type),
+      materialLabel: p.description
+        ? p.description
+        : p.product
+          ? productLabel(p.product)
+          : sizeTypeLabel(p.size, p.type),
       size: p.size,
       type: p.type,
+      description: p.description,
       quantity: p.quantity,
       unitCost: p.unitCost,
       shippingCost: p.shippingCost,
@@ -40,8 +45,10 @@ export async function POST(req: Request) {
 
   const body = await req.json().catch(() => null);
   const supplierId = body?.supplierId as string | undefined;
-  const size = (body?.size as string | undefined)?.trim();
-  const type = (body?.type as string | undefined)?.trim();
+  const isOther = body?.size === "Other";
+  const size = isOther ? "Other" : (body?.size as string | undefined)?.trim();
+  const type = isOther ? "" : (body?.type as string | undefined)?.trim();
+  const description = isOther ? (body?.description as string | undefined)?.trim() : undefined;
   const quantity = Number(body?.quantity);
   const unitCost = Number(body?.unitCost);
   const shippingCost = Number(body?.shippingCost) || 0;
@@ -51,7 +58,7 @@ export async function POST(req: Request) {
   if (
     !supplierId ||
     !size ||
-    !type ||
+    (isOther ? !description : !type) ||
     !Number.isFinite(quantity) ||
     quantity <= 0 ||
     !Number.isFinite(unitCost) ||
@@ -62,7 +69,7 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Invalid input" }, { status: 400 });
   }
 
-  const totalCost = quantity * unitCost + shippingCost;
+  const totalCost = quantity * unitCost;
 
   let amountPaid = Number(body?.amountPaid) || 0;
   if (paymentStatus === "PAID") amountPaid = totalCost;
@@ -76,6 +83,7 @@ export async function POST(req: Request) {
       supplierId,
       size,
       type,
+      description,
       quantity,
       unitCost,
       shippingCost,
@@ -87,17 +95,12 @@ export async function POST(req: Request) {
     },
   });
 
-  const matchingProducts = await prisma.product.findMany({
-    where: { size, type, isActive: true },
-  });
-
-  if (matchingProducts.length === 1) {
-    await prisma.rawMaterialAllocation.create({
+  if (shippingCost > 0) {
+    await prisma.expense.create({
       data: {
-        size,
-        type,
-        productId: matchingProducts[0].id,
-        quantity,
+        category: "SHIPPING",
+        amount: shippingCost,
+        description: `Shipping — ${description || sizeTypeLabel(size, type || "")} purchase`,
         date: resolvedPurchaseDate,
       },
     });

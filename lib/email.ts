@@ -7,6 +7,7 @@ type SaleEmailInput = {
   customerName: string;
   workerName: string;
   paymentMethod: string;
+  discountAmount: number;
   totalAmount: number;
   amountPaid: number;
   balanceDue: number;
@@ -52,6 +53,7 @@ export async function sendSaleNotificationEmail(sale: SaleEmailInput) {
         <tbody>${itemRows}</tbody>
       </table>
       <table style="width:100%; margin-top:12px; border-top:2px solid #333; padding-top:8px;">
+        ${sale.discountAmount > 0 ? `<tr><td>Discount</td><td style="text-align:right;">− ${fmt(sale.discountAmount)}</td></tr>` : ""}
         <tr><td>Total</td><td style="text-align:right; font-weight:bold;">${fmt(sale.totalAmount)}</td></tr>
         <tr><td>Amount Paid</td><td style="text-align:right;">${fmt(sale.amountPaid)}</td></tr>
         <tr><td>Balance Due</td><td style="text-align:right; color:${sale.balanceDue > 0 ? "#c0392b" : "#333"};">${fmt(sale.balanceDue)}</td></tr>
