@@ -5,6 +5,7 @@ import type { Product } from "@prisma/client";
 import { fmtRs } from "@/lib/format";
 import StatCard from "@/components/admin/StatCard";
 import SaleFlow from "@/components/worker/SaleFlow";
+import BulkDeleteByDate from "@/components/admin/BulkDeleteByDate";
 
 type BillItem = {
   productLabel: string;
@@ -87,7 +88,12 @@ export default function SalesPage() {
     if (!confirm("Delete this sale? This cannot be undone.")) return;
     setDeletingId(id);
     try {
-      await fetch(`/api/admin/sales/${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/admin/sales/${id}`, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        alert(data?.error || "Failed to delete sale");
+        return;
+      }
       await load();
     } finally {
       setDeletingId(null);
@@ -254,13 +260,19 @@ export default function SalesPage() {
                       >
                         Print
                       </a>
-                      <button
-                        onClick={() => deleteBill(bill.id)}
-                        disabled={deletingId === bill.id}
-                        className="text-red-600 font-medium hover:underline text-sm disabled:opacity-50"
-                      >
-                        {deletingId === bill.id ? "..." : "Delete"}
-                      </button>
+                      {bill.balanceDue > 0 ? (
+                        <span className="text-slate-400 text-sm" title="Settle the balance before deleting">
+                          Delete
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => deleteBill(bill.id)}
+                          disabled={deletingId === bill.id}
+                          className="text-red-600 font-medium hover:underline text-sm disabled:opacity-50"
+                        >
+                          {deletingId === bill.id ? "..." : "Delete"}
+                        </button>
+                      )}
                     </td>
                   </tr>
                   {expanded === bill.id && (
@@ -301,6 +313,13 @@ export default function SalesPage() {
           </tbody>
         </table>
       </div>
+
+      <BulkDeleteByDate
+        label="sales"
+        endpoint="/api/admin/sales/bulk"
+        note="Sales with a balance due are always skipped."
+        onDeleted={load}
+      />
 
       <div>
         <h2 className="text-xl font-bold text-slate-800 mb-3">Customer Balances</h2>

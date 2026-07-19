@@ -15,6 +15,12 @@ export async function DELETE(
   if (!bill) {
     return NextResponse.json({ error: "Bill not found" }, { status: 404 });
   }
+  if (bill.balanceDue > 0) {
+    return NextResponse.json(
+      { error: "Settle the balance due before deleting this sale" },
+      { status: 400 }
+    );
+  }
 
   await prisma.$transaction(async (tx) => {
     await tx.billItem.deleteMany({ where: { billId: id } });

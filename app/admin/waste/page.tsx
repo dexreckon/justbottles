@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { fmtRs } from "@/lib/format";
+import BulkDeleteByDate from "@/components/admin/BulkDeleteByDate";
 
 type WasteLogRow = {
   id: string;
@@ -287,6 +288,8 @@ export default function WastePage() {
           </tbody>
         </table>
       </div>
+
+      <BulkDeleteByDate label="waste logs" endpoint="/api/admin/waste/bulk" onDeleted={load} />
 
       <div>
         <h2 className="text-xl font-bold text-slate-800 mb-3">Waste Calculator</h2>

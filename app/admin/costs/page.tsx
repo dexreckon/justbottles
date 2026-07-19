@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { fmtRs } from "@/lib/format";
+import BulkDeleteByDate from "@/components/admin/BulkDeleteByDate";
 
 type Supplier = {
   id: string;
@@ -106,6 +107,7 @@ export default function CostsPage() {
   const [payAmount, setPayAmount] = useState("");
   const [payNotes, setPayNotes] = useState("");
   const [payBusy, setPayBusy] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const [addOnPriceInput, setAddOnPriceInput] = useState("");
   const [addOnSaving, setAddOnSaving] = useState(false);
@@ -260,6 +262,26 @@ export default function CostsPage() {
     setPayNotes("");
     setPayBusy(false);
     await load();
+  }
+
+  async function deletePurchase(row: CombinedRow) {
+    if (!confirm(`Delete this ${row.materialLabel} purchase? This cannot be undone.`)) return;
+    setDeletingId(row.id);
+    const endpoint =
+      row.kind === "handleCap"
+        ? `/api/admin/handle-cap/purchases/${row.id}`
+        : `/api/admin/costs/purchases/${row.id}`;
+    try {
+      const res = await fetch(endpoint, { method: "DELETE" });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        alert(data?.error || "Failed to delete purchase");
+        return;
+      }
+      await load();
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   async function saveAddOnPrice() {
@@ -533,7 +555,7 @@ export default function CostsPage() {
                       {p.paymentStatus}
                     </span>
                   </td>
-                  <td className="px-5 py-3">
+                  <td className="px-5 py-3 whitespace-nowrap">
                     {p.balanceDue > 0 && (
                       <button
                         onClick={() => {
@@ -541,9 +563,22 @@ export default function CostsPage() {
                           setPayAmount("");
                           setPayNotes("");
                         }}
-                        className="text-blue-700 font-medium hover:underline text-sm"
+                        className="text-blue-700 font-medium hover:underline text-sm mr-4"
                       >
                         Log Payment
+                      </button>
+                    )}
+                    {p.balanceDue > 0 ? (
+                      <span className="text-slate-400 text-sm" title="Settle the balance before deleting">
+                        Delete
+                      </span>
+                    ) : (
+                      <button
+                        onClick={() => deletePurchase(p)}
+                        disabled={deletingId === p.id}
+                        className="text-red-600 font-medium hover:underline text-sm disabled:opacity-50"
+                      >
+                        {deletingId === p.id ? "..." : "Delete"}
                       </button>
                     )}
                   </td>
@@ -551,6 +586,14 @@ export default function CostsPage() {
               ))}
             </tbody>
           </table>
+        </div>
+        <div className="mt-4">
+          <BulkDeleteByDate
+            label="purchases"
+            endpoint="/api/admin/costs/purchases/bulk"
+            note="Purchases with a balance due are always skipped."
+            onDeleted={load}
+          />
         </div>
       </div>
 

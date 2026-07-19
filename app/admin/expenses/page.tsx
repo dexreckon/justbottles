@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { fmtRs } from "@/lib/format";
+import BulkDeleteByDate from "@/components/admin/BulkDeleteByDate";
 
 const CATEGORIES = [
   "ELECTRICITY",
@@ -236,6 +237,8 @@ export default function ExpensesPage() {
           </tbody>
         </table>
       </div>
+
+      <BulkDeleteByDate label="expenses" endpoint="/api/admin/expenses/bulk" onDeleted={load} />
 
       <div>
         <h2 className="text-xl font-bold text-slate-800 mb-3">Monthly Summary</h2>

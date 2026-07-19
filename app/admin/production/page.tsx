@@ -10,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import BulkDeleteByDate from "@/components/admin/BulkDeleteByDate";
 
 type LogRow = {
   id: string;
@@ -295,6 +296,8 @@ export default function ProductionPage() {
           </button>
         </div>
       )}
+
+      <BulkDeleteByDate label="production logs" endpoint="/api/admin/production/bulk" onDeleted={load} />
 
       <div>
         <h2 className="text-xl font-bold text-slate-800 mb-3">Daily Production (This Month)</h2>
