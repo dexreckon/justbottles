@@ -163,13 +163,23 @@ model Bill {
   worker                 User        @relation(fields: [workerId], references: [id])
   createdAt              DateTime    @default(now())
 
-  items BillItem[]
+  items    BillItem[]
+  payments SalePayment[]
 }
 
 enum BillPayment {
   CASH
   ONLINE
   PARTIAL
+}
+
+model SalePayment {
+  id        String   @id @default(cuid())
+  billId    String
+  bill      Bill     @relation(fields: [billId], references: [id])
+  amount    Float
+  paidAt    DateTime @default(now())
+  notes     String?
 }
 
 model BillItem {

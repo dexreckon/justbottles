@@ -54,6 +54,12 @@ export default function SalesPage() {
   const [saleProducts, setSaleProducts] = useState<Product[]>([]);
   const [handleCapAddOnPrice, setHandleCapAddOnPrice] = useState(0);
 
+  const [payModal, setPayModal] = useState<Bill | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payNotes, setPayNotes] = useState("");
+  const [payBusy, setPayBusy] = useState(false);
+  const [payError, setPayError] = useState("");
+
   useEffect(() => {
     fetch("/api/admin/products")
       .then((r) => (r.ok ? r.json() : []))
@@ -97,6 +103,33 @@ export default function SalesPage() {
       await load();
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  async function submitPayment() {
+    if (!payModal) return;
+    const amount = Number(payAmount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    setPayBusy(true);
+    setPayError("");
+    try {
+      const res = await fetch("/api/admin/sales/payments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ billId: payModal.id, amount, notes: payNotes }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Failed to log payment");
+      }
+      setPayModal(null);
+      setPayAmount("");
+      setPayNotes("");
+      await load();
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : "Failed to log payment");
+    } finally {
+      setPayBusy(false);
     }
   }
 
@@ -260,6 +293,19 @@ export default function SalesPage() {
                       >
                         Print
                       </a>
+                      {bill.balanceDue > 0 && (
+                        <button
+                          onClick={() => {
+                            setPayModal(bill);
+                            setPayAmount("");
+                            setPayNotes("");
+                            setPayError("");
+                          }}
+                          className="text-green-700 font-medium hover:underline text-sm mr-4"
+                        >
+                          Log Payment
+                        </button>
+                      )}
                       {bill.balanceDue > 0 ? (
                         <span className="text-slate-400 text-sm" title="Settle the balance before deleting">
                           Delete
@@ -348,6 +394,51 @@ export default function SalesPage() {
           </table>
         </div>
       </div>
+
+      {payModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-8 shadow-2xl w-full max-w-md flex flex-col gap-4">
+            <h2 className="text-xl font-bold text-slate-800">Log Payment</h2>
+            <p className="text-slate-600">{payModal.customerName}</p>
+            <p className="text-slate-600">
+              Balance Due: <span className="font-bold text-red-600">{fmtRs(payModal.balanceDue)}</span>
+            </p>
+            <div className="flex flex-col gap-1">
+              <label className="text-sm text-slate-500">Amount Received</label>
+              <input
+                type="number"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+                autoFocus
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-sm text-slate-500">Notes</label>
+              <input
+                value={payNotes}
+                onChange={(e) => setPayNotes(e.target.value)}
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+            {payError && <p className="text-red-600 text-sm">{payError}</p>}
+            <div className="flex justify-end gap-3 mt-2">
+              <button onClick={() => setPayModal(null)} className="px-4 py-2 text-slate-500">
+                Cancel
+              </button>
+              <button
+                onClick={submitPayment}
+                disabled={
+                  payBusy || !payAmount || Number(payAmount) <= 0 || Number(payAmount) > payModal.balanceDue
+                }
+                className="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-lg transition"
+              >
+                Confirm Payment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
