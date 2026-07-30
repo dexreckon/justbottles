@@ -112,6 +112,12 @@ export default function CostsPage() {
   const [addOnPriceInput, setAddOnPriceInput] = useState("");
   const [addOnSaving, setAddOnSaving] = useState(false);
 
+  const [balanceModal, setBalanceModal] = useState<Supplier | null>(null);
+  const [balanceAmount, setBalanceAmount] = useState("");
+  const [balanceNotes, setBalanceNotes] = useState("");
+  const [balanceBusy, setBalanceBusy] = useState(false);
+  const [balanceError, setBalanceError] = useState("");
+
   const load = useCallback(async () => {
     const [sRes, pRes, prodRes, hcRes] = await Promise.all([
       fetch("/api/admin/suppliers"),
@@ -264,6 +270,33 @@ export default function CostsPage() {
     await load();
   }
 
+  async function submitBalance() {
+    if (!balanceModal) return;
+    const amount = Number(balanceAmount);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    setBalanceBusy(true);
+    setBalanceError("");
+    try {
+      const res = await fetch(`/api/admin/suppliers/${balanceModal.id}/balance`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, notes: balanceNotes }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || "Failed to add balance");
+      }
+      setBalanceModal(null);
+      setBalanceAmount("");
+      setBalanceNotes("");
+      await load();
+    } catch (e) {
+      setBalanceError(e instanceof Error ? e.message : "Failed to add balance");
+    } finally {
+      setBalanceBusy(false);
+    }
+  }
+
   async function deletePurchase(row: CombinedRow) {
     if (!confirm(`Delete this ${row.materialLabel} purchase? This cannot be undone.`)) return;
     setDeletingId(row.id);
@@ -312,6 +345,7 @@ export default function CostsPage() {
                 <th className="px-5 py-3">Name</th>
                 <th className="px-5 py-3">Phone</th>
                 <th className="px-5 py-3">Total Owed</th>
+                <th className="px-5 py-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -321,6 +355,19 @@ export default function CostsPage() {
                   <td className="px-5 py-3">{s.phone ?? "—"}</td>
                   <td className={`px-5 py-3 font-semibold ${s.totalOwed > 0 ? "text-red-600" : "text-slate-700"}`}>
                     {fmtRs(s.totalOwed)}
+                  </td>
+                  <td className="px-5 py-3">
+                    <button
+                      onClick={() => {
+                        setBalanceModal(s);
+                        setBalanceAmount("");
+                        setBalanceNotes("");
+                        setBalanceError("");
+                      }}
+                      className="text-blue-700 font-medium hover:underline text-sm"
+                    >
+                      Add Balance
+                    </button>
                   </td>
                 </tr>
               ))}
@@ -714,6 +761,50 @@ export default function CostsPage() {
                 className="bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-lg transition"
               >
                 Confirm Payment
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {balanceModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-8 shadow-2xl w-full max-w-md flex flex-col gap-4">
+            <h2 className="text-xl font-bold text-slate-800">Add Balance</h2>
+            <p className="text-slate-600">{balanceModal.name}</p>
+            <p className="text-slate-600">
+              Current Owed: <span className="font-bold text-red-600">{fmtRs(balanceModal.totalOwed)}</span>
+            </p>
+            <div className="flex flex-col gap-1">
+              <label className="text-sm text-slate-500">Amount to Add (Rs)</label>
+              <input
+                type="number"
+                value={balanceAmount}
+                onChange={(e) => setBalanceAmount(e.target.value)}
+                autoFocus
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label className="text-sm text-slate-500">Notes</label>
+              <input
+                value={balanceNotes}
+                onChange={(e) => setBalanceNotes(e.target.value)}
+                placeholder="What is this balance for?"
+                className="border border-slate-300 rounded-lg px-3 py-2"
+              />
+            </div>
+            {balanceError && <p className="text-red-600 text-sm">{balanceError}</p>}
+            <div className="flex justify-end gap-3 mt-2">
+              <button onClick={() => setBalanceModal(null)} className="px-4 py-2 text-slate-500">
+                Cancel
+              </button>
+              <button
+                onClick={submitBalance}
+                disabled={balanceBusy || !balanceAmount || Number(balanceAmount) <= 0}
+                className="bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white font-semibold px-5 py-2 rounded-lg transition"
+              >
+                Add Balance
               </button>
             </div>
           </div>
