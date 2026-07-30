@@ -477,15 +477,28 @@ export default function CostsPage() {
               </div>
             </div>
             {pStatus === "PARTIAL" && (
-              <div className="flex flex-col gap-1">
-                <label className="text-sm text-slate-500">Amount Paid (Rs)</label>
-                <input
-                  type="number"
-                  value={pAmountPaid}
-                  onChange={(e) => setPAmountPaid(e.target.value)}
-                  className="border border-slate-300 rounded-lg px-3 py-2 w-32"
-                />
-              </div>
+              <>
+                <div className="flex flex-col gap-1">
+                  <label className="text-sm text-slate-500">Amount Paid (Rs)</label>
+                  <input
+                    type="number"
+                    value={pAmountPaid}
+                    onChange={(e) => setPAmountPaid(e.target.value)}
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-32"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="text-sm text-slate-500">Balance (Rs)</label>
+                  <input
+                    type="number"
+                    value={balanceDue || ""}
+                    onChange={(e) =>
+                      setPAmountPaid(String(Math.max(materialCost - (Number(e.target.value) || 0), 0)))
+                    }
+                    className="border border-slate-300 rounded-lg px-3 py-2 w-32"
+                  />
+                </div>
+              </>
             )}
             <div className="flex flex-col gap-1">
               <span className="text-sm text-slate-500">Material Cost</span>
@@ -497,10 +510,12 @@ export default function CostsPage() {
                 <span className="font-semibold text-lg text-slate-600">{fmtRs(shippingAmount)}</span>
               </div>
             )}
-            <div className="flex flex-col gap-1">
-              <span className="text-sm text-slate-500">Balance Due</span>
-              <span className="font-bold text-lg text-red-600">{fmtRs(balanceDue)}</span>
-            </div>
+            {pStatus !== "PARTIAL" && (
+              <div className="flex flex-col gap-1">
+                <span className="text-sm text-slate-500">Balance Due</span>
+                <span className="font-bold text-lg text-red-600">{fmtRs(balanceDue)}</span>
+              </div>
+            )}
             <button
               type="submit"
               disabled={purchaseBusy}
