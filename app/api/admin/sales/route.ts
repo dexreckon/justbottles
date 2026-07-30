@@ -46,6 +46,7 @@ export async function GET(req: Request) {
       date: b.createdAt,
       customerName: b.customerName,
       itemCount: b.items.length,
+      groupId: b.groupId,
       discountAmount: b.discountAmount,
       totalAmount: b.totalAmount,
       paymentMethod: b.paymentMethod,

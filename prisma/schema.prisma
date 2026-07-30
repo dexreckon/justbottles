@@ -150,21 +150,31 @@ model SupplierPayment {
 }
 
 model Bill {
-  id                     String      @id @default(cuid())
+  id                     String        @id @default(cuid())
   customerName           String
   paymentMethod          BillPayment
-  discountAmount         Float       @default(0)
+  discountAmount         Float         @default(0)
   totalAmount            Float
   amountPaid             Float
   balanceDue             Float
-  workerCashAlert        Boolean     @default(false)
-  workerCashAlertCleared Boolean     @default(false)
+  workerCashAlert        Boolean       @default(false)
+  workerCashAlertCleared Boolean       @default(false)
   workerId               String
-  worker                 User        @relation(fields: [workerId], references: [id])
-  createdAt              DateTime    @default(now())
+  worker                 User          @relation(fields: [workerId], references: [id])
+  groupId                String?
+  group                  BalanceGroup? @relation(fields: [groupId], references: [id])
+  createdAt              DateTime      @default(now())
 
   items    BillItem[]
   payments SalePayment[]
+}
+
+model BalanceGroup {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  bills Bill[]
 }
 
 enum BillPayment {

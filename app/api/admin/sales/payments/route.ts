@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { requireAdminSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { applyPaymentToBill } from "@/lib/sale-payment";
 
 export async function POST(req: Request) {
   const session = await requireAdminSession();
@@ -26,33 +27,9 @@ export async function POST(req: Request) {
     );
   }
 
-  const newAmountPaid = bill.amountPaid + amount;
-  const newBalance = bill.balanceDue - amount;
+  const { bill: updatedBill } = await prisma.$transaction((tx) =>
+    applyPaymentToBill(tx, bill, amount, notes)
+  );
 
-  const [updatedBill, payment] = await prisma.$transaction(async (tx) => {
-    const updated = await tx.bill.update({
-      where: { id: billId },
-      data: { amountPaid: newAmountPaid, balanceDue: newBalance },
-    });
-    const created = await tx.salePayment.create({
-      data: { billId, amount, notes },
-    });
-
-    const balance = await tx.customerBalance.findUnique({
-      where: { customerName: bill.customerName },
-    });
-    if (balance) {
-      await tx.customerBalance.update({
-        where: { customerName: bill.customerName },
-        data: {
-          totalPaid: { increment: amount },
-          balanceDue: Math.max(balance.balanceDue - amount, 0),
-        },
-      });
-    }
-
-    return [updated, created];
-  });
-
-  return NextResponse.json({ bill: updatedBill, payment }, { status: 201 });
+  return NextResponse.json({ bill: updatedBill }, { status: 201 });
 }

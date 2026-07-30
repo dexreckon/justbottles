@@ -6,6 +6,7 @@ import { fmtRs } from "@/lib/format";
 import StatCard from "@/components/admin/StatCard";
 import SaleFlow from "@/components/worker/SaleFlow";
 import BulkDeleteByDate from "@/components/admin/BulkDeleteByDate";
+import CustomerBalanceGroups from "@/components/admin/CustomerBalanceGroups";
 
 type BillItem = {
   productLabel: string;
@@ -359,6 +360,8 @@ export default function SalesPage() {
           </tbody>
         </table>
       </div>
+
+      <CustomerBalanceGroups />
 
       <BulkDeleteByDate
         label="sales"
